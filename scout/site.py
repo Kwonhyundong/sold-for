@@ -141,7 +141,11 @@ def render(conn) -> str:
         for c, (name, n) in sorted(cat_counts.items(), key=lambda kv: -kv[1][1])
         if n >= 3)
 
+    n_sold = conn.execute(
+        "SELECT COUNT(*) c FROM listings WHERE sold_confirmed=1").fetchone()["c"]
+
     return TEMPLATE.format(
+        seo_site=seo.SITE, n_sold=n_sold,
         bands=bands_html, cats=cats_html,
         updated=updated, total=st["total"],
         median=money(st["median"]) if st["median"] else "—",
@@ -260,6 +264,9 @@ TEMPLATE = """<!doctype html>
   </table>
 
   <div class="browse">
+    <h2>Also here</h2>
+    <a class="chip" href="{seo_site}/speed/">How fast do they sell? <b>{n_sold} tracked sales</b></a>
+    <a class="chip" href="{seo_site}/worth/">What is mine worth?</a>
     <h2>Browse by deal size</h2>
     {bands}
     <h2>Browse by type</h2>

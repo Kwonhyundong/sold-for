@@ -199,7 +199,8 @@ def _page(title: str, desc: str, canonical: str, body: str) -> str:
 
 def _nav(extra: str = "") -> str:
     return (f'<nav><a href="{SITE}/">All closed deals</a> · '
-            f'<a href="{SITE}/worth/">What is mine worth?</a>{extra}</nav>')
+            f'<a href="{SITE}/worth/">What is mine worth?</a> · '
+            f'<a href="{SITE}/speed/">How fast do they sell?</a>{extra}</nav>')
 
 
 def build_deal_pages(deals: list[Deal], out: Path, total: int) -> list[str]:
@@ -311,7 +312,7 @@ def copy_static(out: Path) -> int:
 def build(conn, out: Path = OUT) -> dict:
     deals = load(conn)
     total = total_records(conn)
-    urls = [f"{SITE}/", f"{SITE}/worth/"]
+    urls = [f"{SITE}/", f"{SITE}/worth/", f"{SITE}/speed/"]
     urls += build_deal_pages(deals, out, total)
 
     # 금액대별

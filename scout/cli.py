@@ -3,6 +3,7 @@
 사용법:
   python3 -m scout.cli collect     # 마켓플레이스 매물 수집
   python3 -m scout.cli mine        # 커뮤니티에서 판매 발언 채굴
+  python3 -m scout.cli confirm     # 사라진 매물의 판매 여부를 상세 페이지에서 확인
   python3 -m scout.cli approve-explicit  # 제목에 금액이 명시된 건은 규칙 통과
   python3 -m scout.cli review      # 나머지는 사람이 승인/거절
   python3 -m scout.cli site        # 정적 사이트 생성 → site/index.html
@@ -10,7 +11,8 @@
 """
 import sys
 
-from . import analyze, calc_site, fetch, hn, parse, seo, site, status_page, store
+from . import (analyze, calc_site, confirm, fetch, hn, parse, seo, site,
+               speed_page, status_page, store)
 
 # 한 마켓플레이스가 여러 페이지에 걸쳐 있어도 source 는 하나로 둔다.
 # 나누면 같은 매물이 두 행으로 들어온다 (UNIQUE 가 source 를 포함하므로).
@@ -161,14 +163,28 @@ def build_site() -> None:
     a = site.build(conn)          # 제품 #1 — 체결가 데이터베이스
     b = calc_site.build(conn)     # 제품 #2 — 가격 적정성 계산기
     stats = seo.build(conn)       # 거래별·구간별·업종별 개별 페이지 + 사이트맵
+    sp = speed_page.build(conn)   # 제품 #3 — 얼마나 빨리 팔리는가
     st = status_page.build(conn)  # 수집이 제대로 도는지 보는 운영 페이지
     conn.close()
     print(f"사이트 생성:\n  {a}\n  {b}")
     print(f"  개별 페이지 {stats['deals']}개 · 금액대 {stats['bands']}개 · "
           f"업종 {stats['categories']}개 → 사이트맵 {stats['urls']}개 URL")
+    print(f"  판매속도 페이지: {sp}")
     print(f"  상태 페이지: {st}")
     if stats.get("static"):
         print(f"  static 파일 {stats['static']}개 복사")
+
+
+def confirm_sales() -> None:
+    """사라진 매물이 팔린 건지 내린 건지 상세 페이지에서 확인한다."""
+    conn = store.connect()
+    r = confirm.run(conn)
+    conn.close()
+    if not r["checked"]:
+        print("확인할 매물 없음.")
+        return
+    print(f"확인 {r['checked']}건 → 팔림 {r['sold']} · 내림 {r['withdrawn']} · "
+          f"확인실패 {r['unknown']} · 체결가 확보 {r['exit_price_found']}")
 
 
 def report() -> None:
@@ -189,6 +205,8 @@ def main() -> int:
         mine()
     elif cmd == "review":
         review()
+    elif cmd == "confirm":
+        confirm_sales()
     elif cmd == "approve-explicit":
         approve_explicit()
     elif cmd == "site":

@@ -36,6 +36,10 @@ jobs:
       - name: 마켓플레이스 수집
         run: python3 -m scout.cli collect
 
+      - name: 사라진 매물의 판매 여부 확인
+        # 사라짐만으로는 팔린 건지 내린 건지 모른다. 상세 페이지를 읽어 확정한다.
+        run: python3 -m scout.cli confirm
+
       - name: 커뮤니티 채굴
         run: python3 -m scout.cli mine
 

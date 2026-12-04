@@ -19,6 +19,9 @@ CREATE TABLE IF NOT EXISTS listings (
     revenue_amount  INTEGER,            -- USD
     revenue_period  TEXT,               -- ttm | annual | monthly | unknown
     sold_on         TEXT,               -- 체결 시점 (알 수 있을 때만)
+    delisted_on     TEXT,               -- 목록에서 사라진 날
+    sold_confirmed  INTEGER,            -- 1=상세 페이지에서 판매 확인, 0=확인했으나 아님, NULL=미확인
+    confirmed_at    TEXT,               -- 확인한 시각
     first_seen      TEXT    NOT NULL,
     last_seen       TEXT    NOT NULL,
     raw             TEXT,
@@ -82,11 +85,38 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+# 이미 만들어진 테이블에 나중에 추가한 컬럼들.
+# CREATE TABLE IF NOT EXISTS 는 기존 테이블을 바꾸지 않으므로,
+# 쌓인 데이터를 가진 DB 에는 이쪽으로 붙여야 한다.
+MIGRATIONS = [
+    ("listings", "url", "TEXT"),
+    ("listings", "exit_price", "INTEGER"),
+    ("listings", "sold_on", "TEXT"),
+    ("listings", "delisted_on", "TEXT"),
+    ("listings", "sold_confirmed", "INTEGER"),
+    ("listings", "confirmed_at", "TEXT"),
+    ("claims", "currency", "TEXT"),
+    ("claims", "scale", "TEXT"),
+    ("claims", "corporate", "INTEGER DEFAULT 0"),
+]
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    for table, column, decl in MIGRATIONS:
+        cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if not cols:            # 테이블 자체가 아직 없으면 SCHEMA 가 만든다
+            continue
+        if column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+    conn.commit()
+
+
 def connect(path: Path = DB_PATH) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
 
 
@@ -179,3 +209,30 @@ def record_run(conn: sqlite3.Connection, *, started: str, source: str,
            VALUES (?,?,?,?,?,?,?,?)""",
         (started, now(), source, fetched, added, gone, warnings, 1 if ok else 0),
     )
+
+
+def mark_sold(conn: sqlite3.Connection, listing_id: int, *, confirmed: bool,
+              delisted_on: str | None = None) -> None:
+    """상세 페이지에서 판매 여부를 확인한 결과를 기록한다.
+
+    목록에서 사라졌다는 사실만으로는 팔린 건지 내린 건지 모른다.
+    상세 페이지에는 그게 적혀 있으므로, 추측 대신 그걸 읽어서 넣는다.
+    """
+    conn.execute(
+        """UPDATE listings
+           SET sold_confirmed=?, confirmed_at=?, delisted_on=COALESCE(?, delisted_on)
+           WHERE id=?""",
+        (1 if confirmed else 0, now(), delisted_on, listing_id),
+    )
+
+
+def delisted_without_check(conn: sqlite3.Connection, source: str) -> list[sqlite3.Row]:
+    """목록에서 사라졌는데 아직 상세 확인을 안 한 매물."""
+    return conn.execute(
+        """SELECT l.id, l.external_key, l.title, l.asking_price,
+                  MIN(substr(s.seen_at,1,10)) AS gone_on
+           FROM listings l JOIN snapshots s ON s.listing_id = l.id
+           WHERE s.present = 0 AND l.source = ? AND l.sold_confirmed IS NULL
+           GROUP BY l.id""",
+        (source,),
+    ).fetchall()
