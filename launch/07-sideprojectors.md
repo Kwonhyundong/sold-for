@@ -59,7 +59,7 @@ reads each individual listing page to confirm whether it sold.
 
 264 deals on record, 190 of them with a confirmed closed price.
 
-Checking daily for 25 days produced a figure no marketplace publishes:
+Checking daily for 26 days produced a figure no marketplace publishes:
 the median listing clears in 3 days, 81% of listings sell rather than
 expire, and price barely moves the timeline — a $1,000 app and a
 $153,000 business take about the same time.
