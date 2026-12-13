@@ -24,6 +24,12 @@ kwonhyundong@gmail.com
 (본인 X 계정 주소. 예: https://x.com/아이디)
 없으면 등록 불가.
 
+── Category (선택지에서 고르는 칸) ───────────────────────────
+Database
+(선택지: Database / Extension / Marketplace / Web App /
+ Content Site / Mobile App / Micro-SaaS / Directory.
+ "Database" 가 제일 정확합니다 — 실제로 데이터베이스를 파는 거라서요)
+
 ── Startup name ───────────────────────────────────────────────
 Sold For
 
@@ -61,13 +67,13 @@ actually sold for is either unpublished or scattered, so I built a
 collector that captures the index daily and reads each listing's own
 page to confirm whether it sold.
 
-235 deals on record. 36 sales tracked from listing to sold, which
-produced a figure nobody publishes: the median listing clears in 4
+264 deals on record. 60 sales tracked from listing to sold, which
+produced a figure nobody publishes: the median listing clears in 3
 days, and a $1,000 app takes about as long as a $153,000 business.
 
 Four pages are live: the deal database, a time-to-sale page, a
 valuation tool that shows comparable closed deals, and an operator
-status page. 209 pages total, regenerated and redeployed daily by a
+status page. 214 pages total, regenerated and redeployed daily by a
 scheduled job. No revenue, no ads, no signup — the asking price
 reflects that. What is finished is the collection pipeline and the
 dataset, which is the part that takes time.

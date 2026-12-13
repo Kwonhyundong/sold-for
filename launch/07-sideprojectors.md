@@ -57,20 +57,20 @@ actually sold for is either unpublished or scattered across sources,
 so I built a collector that captures every listing daily and then
 reads each individual listing page to confirm whether it sold.
 
-235 deals on record, 185 of them with a confirmed closed price.
+264 deals on record, 190 of them with a confirmed closed price.
 
-Checking daily for 17 days produced a figure no marketplace publishes:
-the median listing clears in 4 days, 72% of listings sell rather than
+Checking daily for 25 days produced a figure no marketplace publishes:
+the median listing clears in 3 days, 81% of listings sell rather than
 expire, and price barely moves the timeline — a $1,000 app and a
 $153,000 business take about the same time.
 
 What is live:
- · the closed-deal database, 185 deals with exit prices
+ · the closed-deal database, 190 deals with exit prices
  · a time-to-sale page built from daily snapshots
  · a valuation tool that answers "what is mine worth" using
    comparable closed deals, not a multiple formula
  · an operator status page showing the collection health each day
-209 pages in total, regenerated and redeployed every day by a
+214 pages in total, regenerated and redeployed every day by a
 scheduled job.
 
 How it runs: Python 3 standard library only — no dependencies, no
