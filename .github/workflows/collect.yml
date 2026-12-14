@@ -10,6 +10,8 @@ on:
 
 permissions:
   contents: write           # 수집 결과를 커밋해야 한다
+  pages: write              # 수집 직후 바로 배포한다
+  id-token: write
 
 concurrency:
   group: collect
@@ -67,3 +69,32 @@ jobs:
           ")
           git commit -m "Collect: ${DEALS} deals on record"
           git push
+
+  # GITHUB_TOKEN 으로 민 커밋은 다른 워크플로를 깨우지 않는다(깃헙이 루프를 막는다).
+  # 그래서 deploy 워크플로를 기다리지 않고 여기서 바로 올린다.
+  deploy:
+    needs: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}   # 방금 민 커밋을 받아와야 한다
+
+      - name: 올릴 파일이 있는지 확인
+        run: |
+          test -s site/index.html || { echo "site/index.html 이 없거나 비어 있다"; exit 1; }
+          echo "크기: $(wc -c < site/index.html) bytes"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
