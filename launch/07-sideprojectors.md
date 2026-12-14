@@ -57,15 +57,17 @@ actually sold for is either unpublished or scattered across sources,
 so I built a collector that captures every listing daily and then
 reads each individual listing page to confirm whether it sold.
 
-264 deals on record, 190 of them with a confirmed closed price.
+204 closed deals with prices on record — 190 confirmed by reading the
+marketplace listing page itself, 14 from founders' own public accounts.
+264 listings are tracked daily in total; the rest are still open.
 
-Checking daily for 26 days produced a figure no marketplace publishes:
+Checking daily for 27 days produced a figure no marketplace publishes:
 the median listing clears in 3 days, 81% of listings sell rather than
 expire, and price barely moves the timeline — a $1,000 app and a
 $153,000 business take about the same time.
 
 What is live:
- · the closed-deal database, 190 deals with exit prices
+ · the closed-deal database, 204 deals with the price they closed at
  · a time-to-sale page built from daily snapshots
  · a valuation tool that answers "what is mine worth" using
    comparable closed deals, not a multiple formula
