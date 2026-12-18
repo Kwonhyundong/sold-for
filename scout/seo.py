@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scout import meta
+from scout import categories, meta
 
 SITE = meta.SITE
 OUT = Path(__file__).resolve().parent.parent / "site"
@@ -64,6 +64,7 @@ def _slug(text: str, used: set[str]) -> str:
 
 
 def _cat_slug(category: str | None) -> str | None:
+    """load() 에서 이미 정리된 이름이 들어온다."""
     if not category:
         return None
     s = re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", category.lower())).strip("-")
@@ -97,7 +98,7 @@ def load(conn) -> list[Deal]:
             title=r["title"],
             price=r["exit_price"],
             revenue=rev,
-            category=r["category"],
+            category=categories.normalize(r["category"]),
             sold_on=r["sold_on"],
             source_url=r["url"] or SITE,
             source_name="Flippa" if r["source"] == "flippa" else "Microns",
@@ -146,8 +147,61 @@ def _context(deal: Deal, deals: list[Deal]) -> tuple[str, list[Deal]]:
             f"which is true of {sum(1 for d in deals if not d.revenue)} deals in the set."
         )
 
+    # 같은 업종 안에서 이 거래의 위치
+    if deal.category:
+        same = [d for d in deals if d.category == deal.category]
+        if len(same) >= 4:
+            prices = sorted(d.price for d in same)
+            med = prices[len(prices) // 2]
+            side = ("above" if deal.price > med * 1.15
+                    else "below" if deal.price < med * 0.85 else "right at")
+            bits.append(
+                f"Across the {len(same)} {deal.category.lower()} deals on record the "
+                f"median close is {_money(med)}, putting this one {side} the middle "
+                f"for its type."
+            )
+            revs = [d.multiple for d in same if d.multiple]
+            if deal.multiple and len(revs) >= 4:
+                cmed = sorted(revs)[len(revs) // 2]
+                bits.append(
+                    f"The typical {deal.category.lower()} deal that disclosed revenue "
+                    f"changed hands at {cmed}× — this one at {deal.multiple}×."
+                )
+
+    # 같은 달에 닫힌 다른 거래들
+    if deal.sold_on and len(deal.sold_on) >= 7:
+        month = deal.sold_on[:7]
+        others = [d for d in deals if d.sold_on and d.sold_on[:7] == month
+                  and d.slug != deal.slug]
+        if others:
+            omed = sorted(d.price for d in others)[len(others) // 2]
+            when = _month_name(month)
+            bits.append(
+                f"{len(others)} other deals on record closed in {when}, at a median "
+                f"of {_money(omed)}."
+            )
+
+    # 이 금액대의 두께
+    bits.append(
+        f"Deals {band_label} account for {len(peers) + 1} of the {len(deals)} "
+        f"closed prices collected so far."
+    )
+
     nearest = sorted(peers, key=lambda d: abs(d.price - deal.price))[:6]
     return " ".join(bits), nearest
+
+
+_MONTHS = ("January", "February", "March", "April", "May", "June", "July",
+           "August", "September", "October", "November", "December")
+
+
+def _month_name(ym: str) -> str:
+    """'2026-03' → 'March 2026'. 모양이 다르면 그대로 돌려준다."""
+    try:
+        y, m = ym.split("-")[:2]
+        return f"{_MONTHS[int(m) - 1]} {y}"
+    except (ValueError, IndexError):
+        return ym
 
 
 def _page(title: str, desc: str, canonical: str, body: str,
@@ -368,13 +422,14 @@ def build(conn, out: Path = OUT) -> dict:
         urls.append(url)
 
     # 업종별
+    n_cat_pages = 0
     cats: dict[str, list[Deal]] = {}
     for d in deals:
         c = _cat_slug(d.category)
         if c:
             cats.setdefault(c, []).append(d)
     for c, group in cats.items():
-        if len(group) < 3:          # 2건짜리 페이지는 읽을 게 없다
+        if len(group) < 5:          # 얇은 페이지는 색인에서 통째로 깎인다
             continue
         name = group[0].category
         url = f"{SITE}/category/{c}/"
@@ -387,6 +442,7 @@ def build(conn, out: Path = OUT) -> dict:
                   f"not prices sellers asked."),
             url=url, path=out / "category" / c)
         urls.append(url)
+        n_cat_pages += 1
 
     n_pruned = _prune(out, urls)
 
@@ -403,4 +459,4 @@ def build(conn, out: Path = OUT) -> dict:
 
     return {"deals": len(deals), "total": total, "static": n_static,
             "bands": len(BANDS), "pruned": n_pruned,
-            "categories": len(cats), "urls": len(urls)}
+            "categories": n_cat_pages, "urls": len(urls)}
