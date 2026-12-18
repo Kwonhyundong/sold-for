@@ -17,13 +17,12 @@ Thanks for reaching out. Here is the full picture.
 
 What it is: a collector that captures every listing on micro-acquisition
 marketplaces once a day, then opens each listing's own page to confirm
-whether it sold or was withdrawn. 264 deals on record, 190 of them with
-a confirmed closed price.
+whether it sold or was withdrawn. 204 closed deals with prices on record, and 280 listings tracked daily.
 
 The part that cannot be recreated: the daily snapshots. Because the
 collection has run every day since day one, it answers a question no
-marketplace publishes — how long a listing takes to sell. 60 confirmed
-sales so far, median 3 days, 81% of listings sell rather than expire,
+marketplace publishes — how long a listing takes to sell. 75 confirmed
+sales so far, median 3 days, 83% of listings sell rather than expire,
 and the asking price barely moves the timeline. Starting this today
 means waiting a month before the first useful number.
 

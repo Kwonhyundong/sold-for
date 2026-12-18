@@ -67,7 +67,7 @@ actually sold for is either unpublished or scattered, so I built a
 collector that captures the index daily and reads each listing's own
 page to confirm whether it sold.
 
-264 deals on record. 60 sales tracked from listing to sold, which
+204 closed deals on record. 75 sales tracked from listing to sold, which
 produced a figure nobody publishes: the median listing clears in 3
 days, and a $1,000 app takes about as long as a $153,000 business.
 

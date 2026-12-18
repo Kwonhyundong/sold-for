@@ -78,7 +78,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
 
     steps:
       - uses: actions/checkout@v5
@@ -96,5 +96,17 @@ jobs:
         with:
           path: site
 
+      # deploy-pages 가 방금 올린 artifact 를 못 찾고 죽는 일이 가끔 있다.
+      # 깃헙 쪽 메타데이터가 늦게 붙어서 생기는 일시적인 실패라, 한 번 더 시도한다.
       - id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: 잠시 기다렸다 재시도
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 45
+
+      - name: 배포 재시도
+        id: retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
