@@ -141,19 +141,31 @@ def approve_explicit() -> None:
         """SELECT id, title, price FROM claims
            WHERE status='pending' AND price IS NOT NULL""").fetchall()
     n = 0
+    n_off = 0
     for r in rows:
         got = hn.extract(r["title"])
         # 추출기를 다시 돌려 같은 금액이 나올 때만 인정한다
-        if got and got.get("price") == r["price"]:
-            conn.execute(
-                "UPDATE claims SET status='approved', note=? WHERE id=?",
-                ("제목이 금액을 명시함", r["id"]))
-            n += 1
+        if not (got and got.get("price") == r["price"]):
+            continue
+        # 금액이 맞아도 '무엇을' 팔았는지가 분명해야 자동 통과다
+        ok, why = hn.subject_ok(r["title"])
+        if not ok:
+            if hn.clearly_off_topic(r["title"]):
+                conn.execute(
+                    "UPDATE claims SET status='rejected', note=? WHERE id=?",
+                    (why, r["id"]))
+                n_off += 1
+            continue
+        conn.execute(
+            "UPDATE claims SET status='approved', note=? WHERE id=?",
+            ("제목이 금액과 대상을 둘 다 명시함", r["id"]))
+        n += 1
     conn.commit()
     left = conn.execute(
         "SELECT COUNT(*) c FROM claims WHERE status='pending'").fetchone()["c"]
     conn.close()
-    print(f"규칙 통과 {n}건. 사람이 볼 것 {left}건 남음.")
+    print(f"규칙 통과 {n}건, 주제가 아니라 거른 것 {n_off}건. "
+          f"사람이 볼 것 {left}건 남음.")
     if left:
         print("  python3 -m scout.cli review")
 

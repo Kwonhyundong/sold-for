@@ -39,6 +39,30 @@ QUERIES = [
     "acquisition price announced",
     "startup acquired by",
     "exits for million",
+    # --- 2026-12 추가 ---
+    # 플리파가 클라우드플레어 챌린지 뒤로 들어가면서 체결가의 주 공급원이
+    # 끊겼다. 뚫는 건 하지 않기로 했으므로, 막지 않는 공개 API 쪽을 더 넓게 판다.
+    "Show HN: I sold",
+    "I sold my business for",
+    "I sold my website for",
+    "I sold my blog for",
+    "sold my newsletter for",
+    "sold my Chrome extension",
+    "sold my iOS app for",
+    "sold my Android app for",
+    "sold my directory site",
+    "sold my WordPress plugin",
+    "we sold our startup for",
+    "we sold our company for",
+    "we were acquired for",
+    "my startup was acquired for",
+    "bought a SaaS for",
+    "acquired a website for",
+    "sold on Acquire.com",
+    "sold on Empire Flippers",
+    "sold on Flippa for",
+    "我的 SaaS 卖了",
+    "卖掉了我的项目",
 ]
 
 # 달러만 보면 "£100k 에 팔았다" 같은 기록을 통째로 놓친다.
@@ -70,6 +94,56 @@ SCALE_BANDS = [
     (100_000, "small"),       # 제대로 된 1인 제품
     (1_000_000, "mid"),       # 소규모 사업
 ]
+
+
+# 제목이 '무엇을' 팔았다고 말하는지 본다.
+#
+# 금액만 보고 통과시키면 화병, 그림, 나무, 휴지, NFT, 주식 매도 기사가
+# 소프트웨어 사업 체결가로 둔갑한다. 한 건만 섞여도 "실제 체결가 데이터베이스"
+# 라는 말이 거짓이 되므로, 자동 통과는 주제가 분명할 때만 한다.
+_SUBJECT = re.compile(
+    r"\b(saas|app|apps|startup|startups|site|sites|website|websites|blog|blogs|"
+    r"newsletter|plugin|extension|domain|domains|platform|tool|tools|software|"
+    r"product|agency|store|shop|channel|project|projects|business|businesses|"
+    r"company|directory|marketplace|bot|api|repo|github|wordpress|shopify|chrome)\b",
+    re.I)
+
+# 소프트웨어 사업이 아닌 것이 확실한 말
+_NOT_SUBJECT = re.compile(
+    r"\b(nft|nfts|vase|painting|paintings|toilet|tree|trees|stock|stocks|"
+    r"shares|equity|goodwill|sneakers?|rolex|guitar|piano|manuscript|artwork|"
+    r"baseball|card|cards|house|apartment|land|cattle)\b"
+    # 'Bored Apetoday' 처럼 붙여 쓴 오타가 있어서 뒤쪽 경계를 두지 않는다
+    r"|bored\s*ape|typewriter", re.I)
+
+# 아직 파는 중이거나 묻는 글. 체결가가 아니다.
+_NOT_CLOSED = re.compile(
+    r"^(ask hn:\s*)?(selling|i'?m selling|for sale|want to sell|wts)\b|"
+    r"\bselling (my|our|a|an)\b.*\bfor\b", re.I)
+
+
+def subject_ok(title: str) -> tuple[bool, str]:
+    """자동 통과시켜도 되는 제목인지. (가능 여부, 사유)"""
+    if _NOT_SUBJECT.search(title):
+        return False, "소프트웨어 사업이 아닌 물건"
+    if _NOT_CLOSED.search(title):
+        return False, "파는 중이거나 묻는 글 (체결가 아님)"
+    if "?" in title:
+        return False, "질문 글"
+    if not _SUBJECT.search(title):
+        return False, "무엇을 팔았는지 제목에 없음"
+    return True, "주제 확인됨"
+
+
+def clearly_off_topic(title: str) -> bool:
+    """사람이 봐도 결론이 같을 것 — 바로 버려도 되는 글.
+
+    '무엇을 팔았는지 제목에 없음' 은 여기 넣지 않는다. 본문을 보면
+    맞는 건일 수 있어서 사람 검토로 남긴다.
+    """
+    return bool(_NOT_SUBJECT.search(title)
+                or _NOT_CLOSED.search(title)
+                or "?" in title)
 
 
 def scale_of(price: int | None) -> str | None:
