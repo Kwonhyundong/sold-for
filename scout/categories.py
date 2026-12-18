@@ -53,3 +53,39 @@ def slug(raw: str | None) -> str | None:
     if not name:
         return None
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or None
+
+
+# 묶음 페이지 제목에 쓰는 복수형. 사람들이 검색창에 치는 말은
+# "Ecommerce store" 가 아니라 "ecommerce stores" 쪽이다.
+_PLURAL = {
+    "Ecommerce store": "ecommerce stores",
+    "Content site": "content sites",
+    "SaaS": "SaaS businesses",
+    "Service business": "service businesses",
+    "Amazon KDP": "Amazon KDP businesses",
+    "Amazon FBA": "Amazon FBA businesses",
+    "YouTube channel": "YouTube channels",
+    "iOS app": "iOS apps",
+    "Android app": "Android apps",
+    "Mobile app": "mobile apps",
+    "Marketplace": "marketplaces",
+    "Web app": "web apps",
+    "Software development": "software development businesses",
+    "Agency": "agencies",
+}
+
+
+def plural(name: str) -> str:
+    """'Service business' → 'service businesses'. 모르는 건 뒤에 businesses 를 붙인다."""
+    if not name:
+        return "businesses"
+    return _PLURAL.get(name, f"{name.lower()} businesses")
+
+
+def sentence(name: str) -> str:
+    """복수형을 문장 머리에 쓸 수 있게. 'iOS apps' 처럼 두 번째 글자가
+    대문자면 상표 표기이므로 건드리지 않는다."""
+    p = plural(name)
+    if len(p) > 1 and p[1].isupper():
+        return p
+    return p[0].upper() + p[1:]

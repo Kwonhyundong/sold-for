@@ -37,6 +37,7 @@ class Deal:
     sold_on: str | None
     source_url: str
     source_name: str
+    lastmod: str          # 이 거래가 처음 기록된 날 (사이트맵 <lastmod>)
 
     @property
     def multiple(self) -> float | None:
@@ -85,9 +86,11 @@ def total_records(conn) -> int:
 def load(conn) -> list[Deal]:
     used: set[str] = set()
     out: list[Deal] = []
+    today = datetime.now(timezone.utc).date().isoformat()
     for r in conn.execute(
         """SELECT title, category, exit_price, revenue_amount, revenue_period,
-                  sold_on, url, source
+                  sold_on, url, source,
+                  COALESCE(confirmed_at, first_seen) AS changed_at
            FROM listings WHERE exit_price IS NOT NULL ORDER BY exit_price DESC"""
     ):
         rev = r["revenue_amount"]
@@ -102,8 +105,20 @@ def load(conn) -> list[Deal]:
             sold_on=r["sold_on"],
             source_url=r["url"] or SITE,
             source_name="Flippa" if r["source"] == "flippa" else "Microns",
+            lastmod=_day((r["changed_at"] or "")[:10], today),
         ))
     return out
+
+
+def _day(value: str, today: str) -> str:
+    """YYYY-MM-DD 모양이고 오늘보다 앞선 날짜일 때만 쓴다. 아니면 오늘."""
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) and value <= today:
+        return value
+    return today
+
+
+def _cap(s: str) -> str:
+    return s[0].upper() + s[1:] if s else s
 
 
 def _money(n: int | None) -> str:
@@ -263,8 +278,9 @@ def _nav(extra: str = "") -> str:
             f'<a href="{SITE}/speed/">How fast do they sell?</a>{extra}</nav>')
 
 
-def build_deal_pages(deals: list[Deal], out: Path, total: int) -> list[str]:
-    urls = []
+def build_deal_pages(deals: list[Deal], out: Path,
+                     total: int) -> list[tuple[str, str]]:
+    urls: list[tuple[str, str]] = []
     for deal in deals:
         ctx, nearest = _context(deal, deals)
         band_key, band_label = deal.band
@@ -309,15 +325,15 @@ f' or all <a href="{SITE}/category/{cat}/">{_esc(deal.category)}</a> deals' if c
         (d / "index.html").write_text(
             _page(f"{deal.title} — sold for {_money(deal.price)}", desc, url, body,
                   crumbs=[("Closed deals", "/"),
-                          (band_label, f"/price/{band_key}/"),
+                          (_cap(band_label), f"/price/{band_key}/"),
                           (deal.title[:60], f"/deals/{deal.slug}/")]),
             encoding="utf-8")
-        urls.append(url)
+        urls.append((url, deal.lastmod))
     return urls
 
 
-def _group_page(deals: list[Deal], total: int, *, heading: str,
-                desc: str, url: str, path: Path, lede: str) -> None:
+def _group_page(deals: list[Deal], total: int, *, heading: str, title: str,
+                crumb: str, desc: str, url: str, path: Path, lede: str) -> None:
     prices = sorted(d.price for d in deals)
     mults = sorted(d.multiple for d in deals if d.multiple)
     med_p = prices[len(prices) // 2] if prices else None
@@ -350,15 +366,15 @@ sale prices</a>, collected daily from closed deals.</footer>"""
 
     path.mkdir(parents=True, exist_ok=True)
     (path / "index.html").write_text(
-        _page(heading, desc, url, body,
-              crumbs=[("Closed deals", "/"), (heading, url[len(SITE):] or "/")]),
+        _page(title, desc, url, body,
+              crumbs=[("Closed deals", "/"), (crumb, url[len(SITE):] or "/")]),
         encoding="utf-8")
 
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
 
-def _prune(out: Path, urls: list[str]) -> int:
+def _prune(out: Path, urls: list[tuple[str, str]]) -> int:
     """이번에 만들지 않은 페이지를 지운다.
 
     업종 페이지는 건수가 3건 밑으로 내려가면 더 안 만든다. 그런데 예전에
@@ -369,7 +385,7 @@ def _prune(out: Path, urls: list[str]) -> int:
     우리가 만드는 세 폴더만 건드린다. 다른 건 손대지 않는다.
     """
     keep = {u.rstrip("/").rsplit("/", 2)[-2] + "/" + u.rstrip("/").rsplit("/", 1)[-1]
-            for u in urls}
+            for u, _ in urls}
     n = 0
     for parent in ("deals", "category", "price"):
         d = out / parent
@@ -402,7 +418,12 @@ def copy_static(out: Path) -> int:
 def build(conn, out: Path = OUT) -> dict:
     deals = load(conn)
     total = total_records(conn)
-    urls = [f"{SITE}/", f"{SITE}/worth/", f"{SITE}/speed/"]
+    today = datetime.now(timezone.utc).date().isoformat()
+
+    # 홈·계산기·속도 페이지는 전체 데이터를 매일 다시 계산하므로 오늘 날짜가 맞다.
+    urls: list[tuple[str, str]] = [(f"{SITE}/", today),
+                                   (f"{SITE}/worth/", today),
+                                   (f"{SITE}/speed/", today)]
     urls += build_deal_pages(deals, out, total)
 
     # 금액대별
@@ -410,16 +431,21 @@ def build(conn, out: Path = OUT) -> dict:
         group = [d for d in deals if lo <= d.price < hi]
         if not group:
             continue
+        prices = sorted(d.price for d in group)
+        med = prices[len(prices) // 2]
         url = f"{SITE}/price/{key}/"
         _group_page(
             group, total,
             heading=f"Software businesses that sold for {label}",
-            desc=(f"{len(group)} closed deals {label}: what each one actually sold for, "
-                  f"with revenue and multiple where disclosed."),
+            title=f"Businesses that sold for {label} — {len(group)} closed deals",
+            crumb=_cap(label),
+            desc=(f"{len(group)} software businesses that closed {label}. "
+                  f"Median {_money(med)}, with revenue and multiple where disclosed. "
+                  f"Prices buyers paid, not prices sellers asked."),
             lede=(f"Every closed deal on record {label}. These are prices buyers paid, "
                   f"not prices sellers asked."),
             url=url, path=out / "price" / key)
-        urls.append(url)
+        urls.append((url, max(d.lastmod for d in group)))
 
     # 업종별
     n_cat_pages = 0
@@ -432,25 +458,32 @@ def build(conn, out: Path = OUT) -> dict:
         if len(group) < 5:          # 얇은 페이지는 색인에서 통째로 깎인다
             continue
         name = group[0].category
+        many = categories.plural(name)          # 'ecommerce stores'
+        prices = sorted(d.price for d in group)
+        med = prices[len(prices) // 2]
         url = f"{SITE}/category/{c}/"
+        # 제목 앞머리를 사람들이 실제로 치는 말에 맞춘다.
         _group_page(
             group, total,
-            heading=f"What {name} businesses sold for",
-            desc=(f"{len(group)} closed {name} deals with the price each one sold for, "
-                  f"plus revenue and multiple where disclosed."),
-            lede=(f"Closed deals in the {name} category. Prices buyers paid, "
-                  f"not prices sellers asked."),
+            heading=f"How much do {many} sell for?",
+            title=f"How much do {many} sell for? Median {_money(med)}",
+            crumb=categories.sentence(name),
+            desc=(f"What {len(group)} {many} actually sold for. Median close "
+                  f"{_money(med)}, from {_money(prices[0])} to {_money(prices[-1])}, "
+                  f"with revenue multiples where disclosed."),
+            lede=(f"{len(group)} closed {name.lower()} sales — the price the buyer "
+                  f"actually paid, not the price the seller asked."),
             url=url, path=out / "category" / c)
-        urls.append(url)
+        urls.append((url, max(d.lastmod for d in group)))
         n_cat_pages += 1
 
     n_pruned = _prune(out, urls)
 
-    now = datetime.now(timezone.utc).date().isoformat()
     (out / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        + "".join(f"  <url><loc>{u}</loc><lastmod>{now}</lastmod></url>\n" for u in urls)
+        + "".join(f"  <url><loc>{u}</loc><lastmod>{m}</lastmod></url>\n"
+                  for u, m in urls)
         + "</urlset>\n", encoding="utf-8")
     (out / "robots.txt").write_text(
         f"User-agent: *\nAllow: /\n\nSitemap: {SITE}/sitemap.xml\n", encoding="utf-8")
