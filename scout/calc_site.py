@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import valuation
+from scout import meta
 
 OUT = Path(__file__).resolve().parent.parent / "site" / "worth" / "index.html"
 
@@ -32,6 +33,12 @@ def render(conn) -> str:
     data = valuation.payload(conn)
     updated = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
+    _social = meta.head_tags(
+        title="What is my software business worth?",
+        desc=("Price your software business against real closed deals — "
+              "what buyers actually paid, not what sellers asked."),
+        path="/worth/")
+
     rows = ""
     for b in data["bands"]:
         mult = f'{b["median_multiple"]}&times;' if b["median_multiple"] else "&mdash;"
@@ -48,6 +55,7 @@ def render(conn) -> str:
         total=data["total_deals"],
         rows=rows,
         payload=_json_for_script(data),
+        _social=_social,
     )
 
 
@@ -58,6 +66,7 @@ TEMPLATE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What Is My Software Business Worth?</title>
 <meta name="description" content="Price your software business against {total} real sale prices — what buyers actually paid, not what sellers asked.">
+{_social}
 <style>
   :root {{
     --bg:#fbfaf8; --fg:#1a1a18; --muted:#6c6a66; --line:#e4e1db;

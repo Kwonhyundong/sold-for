@@ -12,7 +12,9 @@ from pathlib import Path
 from . import theme
 
 OUT = Path(__file__).resolve().parent.parent / "site" / "speed"
-SITE = "https://kwonhyundong.github.io/sold-for"
+from scout import meta
+
+SITE = meta.SITE
 
 # 관측 시작일. 이전부터 올라와 있던 매물은 등록일을 모르므로 기간 계산에서 뺀다.
 FIRST_SCRAPE = date(2026, 11, 17)
@@ -85,6 +87,12 @@ def render(conn) -> str:
     d = gather(conn)
     now = datetime.now(timezone.utc)
 
+    _social = meta.head_tags(
+        title="How long it takes to sell a software product",
+        desc=(f'{len(d["sold"])} confirmed sales, median {d["median"]} days from '
+              "listing to sold, and it barely changes with price."),
+        path="/speed/")
+
     tiles = [
         ("Median days to sell", "LISTING TO SOLD",
          str(d["median"]) if d["median"] else "—", "brand"),
@@ -118,7 +126,7 @@ def render(conn) -> str:
         n_sold=len(d["sold"]), n_timed=d["timed"], span=d["span_days"],
         median=d["median"] or "—", fastest=d["fastest"] or "—",
         slowest=d["slowest"] or "—", still_up=d["still_up"],
-        updated=now.strftime("%Y-%m-%d"))
+        updated=now.strftime("%Y-%m-%d"), _social=_social)
 
 
 TEMPLATE = """<!doctype html>
@@ -128,7 +136,7 @@ TEMPLATE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How Long It Takes to Sell a Software Product</title>
 <meta name="description" content="Tracked every listing on a micro-acquisition marketplace. {n_sold} confirmed sales, median {median} days from listing to sold, and it barely changes with price.">
-<link rel="canonical" href="{site}/speed/">
+{_social}
 {fonts}
 <style>
 {vars}

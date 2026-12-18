@@ -14,7 +14,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-SITE = "https://kwonhyundong.github.io/sold-for"
+from scout import meta
+
+SITE = meta.SITE
 OUT = Path(__file__).resolve().parent.parent / "site"
 
 BANDS = [
@@ -148,7 +150,11 @@ def _context(deal: Deal, deals: list[Deal]) -> tuple[str, list[Deal]]:
     return " ".join(bits), nearest
 
 
-def _page(title: str, desc: str, canonical: str, body: str) -> str:
+def _page(title: str, desc: str, canonical: str, body: str,
+          crumbs: list[tuple[str, str]] | None = None) -> str:
+    path = canonical[len(SITE):] or "/"
+    _social = meta.head_tags(title=title, desc=desc, path=path)
+    _crumbs = ("\n" + meta.breadcrumb_jsonld(crumbs)) if crumbs else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -156,7 +162,7 @@ def _page(title: str, desc: str, canonical: str, body: str) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{_esc(title)}</title>
 <meta name="description" content="{_esc(desc)}">
-<link rel="canonical" href="{_esc(canonical)}">
+{_social}{_crumbs}
 <style>
   :root {{ --bg:#fbfaf8; --fg:#1a1a18; --muted:#6c6a66; --line:#e4e1db;
           --accent:#1d5c48; --card:#fff; }}
@@ -247,7 +253,10 @@ f' or all <a href="{SITE}/category/{cat}/">{_esc(deal.category)}</a> deals' if c
         d = out / "deals" / deal.slug
         d.mkdir(parents=True, exist_ok=True)
         (d / "index.html").write_text(
-            _page(f"{deal.title} — sold for {_money(deal.price)}", desc, url, body),
+            _page(f"{deal.title} — sold for {_money(deal.price)}", desc, url, body,
+                  crumbs=[("Closed deals", "/"),
+                          (band_label, f"/price/{band_key}/"),
+                          (deal.title[:60], f"/deals/{deal.slug}/")]),
             encoding="utf-8")
         urls.append(url)
     return urls
@@ -286,10 +295,37 @@ def _group_page(deals: list[Deal], total: int, *, heading: str,
 sale prices</a>, collected daily from closed deals.</footer>"""
 
     path.mkdir(parents=True, exist_ok=True)
-    (path / "index.html").write_text(_page(heading, desc, url, body), encoding="utf-8")
+    (path / "index.html").write_text(
+        _page(heading, desc, url, body,
+              crumbs=[("Closed deals", "/"), (heading, url[len(SITE):] or "/")]),
+        encoding="utf-8")
 
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
+
+
+def _prune(out: Path, urls: list[str]) -> int:
+    """이번에 만들지 않은 페이지를 지운다.
+
+    업종 페이지는 건수가 3건 밑으로 내려가면 더 안 만든다. 그런데 예전에
+    만들어둔 파일은 그대로 남아서, 사이트맵에는 없는데 검색엔진에는 남는
+    유령 페이지가 된다. 매물이 팔려 분류가 바뀌면 계속 생기는 일이라
+    생성 때마다 정리한다.
+
+    우리가 만드는 세 폴더만 건드린다. 다른 건 손대지 않는다.
+    """
+    keep = {u.rstrip("/").rsplit("/", 2)[-2] + "/" + u.rstrip("/").rsplit("/", 1)[-1]
+            for u in urls}
+    n = 0
+    for parent in ("deals", "category", "price"):
+        d = out / parent
+        if not d.is_dir():
+            continue
+        for sub in d.iterdir():
+            if sub.is_dir() and f"{parent}/{sub.name}" not in keep:
+                shutil.rmtree(sub)
+                n += 1
+    return n
 
 
 def copy_static(out: Path) -> int:
@@ -352,6 +388,8 @@ def build(conn, out: Path = OUT) -> dict:
             url=url, path=out / "category" / c)
         urls.append(url)
 
+    n_pruned = _prune(out, urls)
+
     now = datetime.now(timezone.utc).date().isoformat()
     (out / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -364,5 +402,5 @@ def build(conn, out: Path = OUT) -> dict:
     n_static = copy_static(out)
 
     return {"deals": len(deals), "total": total, "static": n_static,
-            "bands": len(BANDS),
+            "bands": len(BANDS), "pruned": n_pruned,
             "categories": len(cats), "urls": len(urls)}

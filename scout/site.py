@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 from . import seo
 from pathlib import Path
+from scout import meta
 
 OUT_DIR = Path(__file__).resolve().parent.parent / "site"
 
@@ -96,6 +97,13 @@ def render(conn) -> str:
     st = _stats(rows)
     updated = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
+    _social = meta.head_tags(
+        title="What software businesses actually sold for",
+        desc=("Real sale prices — from $1,000 weekend projects to $35M exits. "
+              "Not asking prices."),
+        path="/")
+    _dataset = meta.dataset_jsonld(n_deals=st["total"], updated=updated)
+
     def money(p, cur="USD"):
         sym = {"USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥"}.get(cur, "")
         return f"{sym}{p:,}"
@@ -152,6 +160,7 @@ def render(conn) -> str:
         lo=money(st["min"]) if st["min"] else "—",
         hi=money(st["max"]) if st["max"] else "—",
         cards=cards, body=body,
+        _social=_social, _dataset=_dataset,
         payload=_esc(json.dumps({"updated": updated, "count": st["total"]})),
     )
 
@@ -163,6 +172,8 @@ TEMPLATE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What Software Businesses Actually Sold For</title>
 <meta name="description" content="Real sale prices — from $1,000 weekend projects to $35M exits. Collected from marketplace exits, broker closed deals and founder disclosures. Not asking prices.">
+{_social}
+{_dataset}
 <style>
   :root {{
     --bg:#fbfaf8; --fg:#1a1a18; --muted:#6c6a66; --line:#e4e1db;
