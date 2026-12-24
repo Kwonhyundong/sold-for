@@ -92,6 +92,58 @@ def _esc(s) -> str:
     return html.escape(str(s if s is not None else ""), quote=True)
 
 
+# 출처를 사람이 쓴 문장으로 박아두면 거짓말이 된다. 플리파는
+# 2026-12-14 을 끝으로 클라우드플레어 챌린지 뒤로 들어갔고, 그 뒤로도
+# "매일 수집" 이라고 적혀 있었다. 그래서 이 문단은 runs 표에서 만든다 —
+# 수집이 멈추면 문장이 저절로 그렇게 바뀌고, 돌아오면 저절로 고쳐진다.
+_SOURCE_LABEL = {"flippa": "Flippa", "microns": "Microns"}
+
+
+def _provenance(conn) -> tuple[str, str]:
+    """(출처 문단 HTML, 마지막으로 새 체결가가 들어온 날)"""
+    bits = []
+    for r in conn.execute(
+        """SELECT source,
+                  MAX(CASE WHEN ok=1 THEN started_at END) AS last_ok,
+                  SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END)   AS fails
+           FROM runs GROUP BY source"""
+    ):
+        name = _SOURCE_LABEL.get(r["source"], r["source"])
+        priced = conn.execute(
+            "SELECT COUNT(*) c FROM listings WHERE source=? AND exit_price IS NOT NULL",
+            (r["source"],)).fetchone()["c"]
+        last_ok = (r["last_ok"] or "")[:10]
+        recent = conn.execute(
+            """SELECT COUNT(*) c FROM runs
+               WHERE source=? AND ok=0 AND started_at >
+                     COALESCE((SELECT MAX(started_at) FROM runs
+                               WHERE source=? AND ok=1), '')""",
+            (r["source"], r["source"])).fetchone()["c"]
+        if recent:
+            bits.append(
+                f"<b>{_esc(name)}</b> — {priced} prices, last collected "
+                f"{_esc(last_ok) or 'never'}; it has refused every request since "
+                f"({recent} in a row), so nothing new is coming from it")
+        else:
+            bits.append(
+                f"<b>{_esc(name)}</b> — {priced} prices, collected daily "
+                f"(last {_esc(last_ok)})")
+
+    n_claims = conn.execute(
+        "SELECT COUNT(*) c FROM claims WHERE status='approved' AND price IS NOT NULL"
+    ).fetchone()["c"]
+    bits.append(f"<b>Founder posts</b> — {n_claims} prices, mined daily from public "
+                f"posts and read by a human before they appear")
+
+    last_price = (conn.execute(
+        "SELECT MAX(first_seen) d FROM listings WHERE exit_price IS NOT NULL"
+    ).fetchone()["d"] or "")[:10]
+
+    para = ("<p><b>Where the numbers come from, today.</b> "
+            + "; ".join(bits) + ".</p>")
+    return para, last_price
+
+
 def render(conn) -> str:
     rows = _rows(conn)
     st = _stats(rows)
@@ -151,11 +203,13 @@ def render(conn) -> str:
 
     n_sold = conn.execute(
         "SELECT COUNT(*) c FROM listings WHERE sold_confirmed=1").fetchone()["c"]
+    provenance, last_price = _provenance(conn)
 
     return TEMPLATE.format(
         seo_site=seo.SITE, n_sold=n_sold,
         bands=bands_html, cats=cats_html,
         updated=updated, total=st["total"],
+        provenance=provenance, last_price=_esc(last_price or "—"),
         median=money(st["median"]) if st["median"] else "—",
         lo=money(st["min"]) if st["min"] else "—",
         hi=money(st["max"]) if st["max"] else "—",
@@ -248,8 +302,10 @@ TEMPLATE = """<!doctype html>
   <h1>What software businesses actually sold for</h1>
   <p class="lede">From $1,000 weekend projects to $35M exits. Not asking prices &mdash;
      prices someone actually paid.</p>
-  <p class="meta"><span id="count">{total}</span> deals &middot; updated {updated} &middot;
-     median {median} &middot; range {lo}&ndash;{hi}</p>
+  <p class="meta"><span id="count">{total}</span> deals &middot;
+     median {median} &middot; range {lo}&ndash;{hi}<br>
+     <small>page built {updated} &middot; newest marketplace price added
+     {last_price}</small></p>
 
   <div class="stats">{cards}</div>
 
@@ -294,6 +350,7 @@ TEMPLATE = """<!doctype html>
     enough that it could not be trusted unreviewed. Amounts are kept in the currency
     they were stated in; nothing is converted, because the rate on the day of an old
     deal is unknown. Every row links to its source.</p>
+    {provenance}
   </div>
 </div>
 <script>
