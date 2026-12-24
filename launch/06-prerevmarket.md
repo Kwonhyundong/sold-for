@@ -67,15 +67,24 @@ actually sold for is either unpublished or scattered, so I built a
 collector that captures the index daily and reads each listing's own
 page to confirm whether it sold.
 
-204 closed deals on record. 75 sales tracked from listing to sold, which
+207 closed deals on record. 96 sales tracked from listing to sold, which
 produced a figure nobody publishes: the median listing clears in 3
 days, and a $1,000 app takes about as long as a $153,000 business.
 
 Four pages are live: the deal database, a time-to-sale page, a
 valuation tool that shows comparable closed deals, and an operator
-status page. 214 pages total, regenerated and redeployed daily by a
+status page. 208 pages total, regenerated and redeployed daily by a
 scheduled job. No revenue, no ads, no signup — the asking price
 reflects that. What is finished is the collection pipeline and the
 dataset, which is the part that takes time.
+
+Flippa supplied 178 of the 190 marketplace prices and, on 14 December,
+put its whole site behind a bot challenge; it has refused every request
+since and I have not tried to get around it. The collector still runs
+daily on the rest, and the front page states this in a paragraph built
+from the collection log rather than written by hand. Each source is one
+parser function, so pointing it at another sold-listing archive is the
+work it was designed for. The 37 days of daily snapshots already in the
+database are what cannot be recreated by starting over.
 
 Runs on $0/month. Python standard library only, no dependencies.
