@@ -59,7 +59,7 @@ reads each individual listing page to confirm whether it sold.
 
 209 closed deals with prices on record — 192 confirmed by reading the
 marketplace listing page itself, 17 from founders' own public accounts.
-320 listings are tracked daily in total; the rest are still open.
+499 listings are tracked daily in total; the rest are still open.
 
 Checking daily for 42 days produced a figure no marketplace publishes:
 the median listing clears in 3 days, 88% of listings sell rather than
@@ -72,7 +72,7 @@ What is live:
  · a valuation tool that answers "what is mine worth" using
    comparable closed deals, not a multiple formula
  · an operator status page showing the collection health each day
-208 pages in total, regenerated and redeployed every day by a
+210 pages in total, regenerated and redeployed every day by a
 scheduled job.
 
 How it runs: Python 3 standard library only — no dependencies, no
@@ -94,18 +94,23 @@ pipeline and the dataset it has accumulated.
 One thing you should know before you ask: Flippa supplied 178 of the
 192 marketplace prices, and on 14 December it put its entire site
 behind a bot challenge. It has refused every request since, and I have
-not tried to get around it. The collector still runs every day — it
-tracks the 320 listings, confirms which ones sold, and keeps the
-time-to-sale figures current — but new closing prices now arrive only
-from Microns and from founder posts. The site says so on its front
-page, in a paragraph generated from the collection log rather than
-written by hand, so it corrects itself either way.
+not tried to get around it. Empire Flippers was added in its place on
+29 December and now contributes 179 listings watched daily, 25 of them
+already marked sold by the broker.
 
-What that means for a buyer: the parser layer is one function per
-source, so pointing the collector at another sold-listing archive is
-the shape of work it was built for, not a rewrite. What cannot be
-recreated by starting over is the 42 days of daily snapshots already
-in the database — that is the part being sold.
+Empire Flippers publishes the price a business was listed at rather
+than what it closed at, so those rows are labelled separately, sit
+behind their own filter, and are excluded from the closing-price
+count, median and range. The headline figure still describes closing
+prices alone. The front page says all of this in a paragraph generated
+from the collection log rather than written by hand, so it corrects
+itself either way.
+
+What that means for a buyer: swapping in Empire Flippers took one
+parser function, because every source is one function. That is the
+shape of the work here, not a rewrite. What cannot be recreated by
+starting over is the 42 days of daily snapshots already in the
+database.
 
 ── Next step (사는 사람이 바로 뭘 할 수 있는지) ───────────────
 The dataset answers a question founders pay for and search for every

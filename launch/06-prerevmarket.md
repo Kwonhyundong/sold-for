@@ -80,11 +80,12 @@ dataset, which is the part that takes time.
 
 Flippa supplied 178 of the 192 marketplace prices and, on 14 December,
 put its whole site behind a bot challenge; it has refused every request
-since and I have not tried to get around it. The collector still runs
-daily on the rest, and the front page states this in a paragraph built
-from the collection log rather than written by hand. Each source is one
-parser function, so pointing it at another sold-listing archive is the
-work it was designed for. The 42 days of daily snapshots already in the
-database are what cannot be recreated by starting over.
+since and I have not tried to get around it. Empire Flippers replaced
+it on 29 December — 179 listings watched daily, 25 already marked sold.
+Empire Flippers publishes list prices rather than closing prices, so
+those rows are labelled separately and left out of the headline count,
+median and range. Swapping it in took one parser function, because
+every source is one function. The 42 days of daily snapshots already in
+the database are what cannot be recreated by starting over.
 
 Runs on $0/month. Python standard library only, no dependencies.
