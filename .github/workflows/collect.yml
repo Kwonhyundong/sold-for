@@ -33,7 +33,11 @@ jobs:
 
       - name: 추출기 테스트
         # 추출이 깨진 채로 데이터를 쌓으면 되돌리기 어렵다. 먼저 막는다.
-        run: python3 tests/test_hn.py
+        run: |
+          for t in tests/test_*.py; do
+            echo "── $t"
+            python3 "$t" || exit 1
+          done
 
       - name: 마켓플레이스 수집
         run: python3 -m scout.cli collect

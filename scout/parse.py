@@ -3,6 +3,7 @@
 사이트 HTML이 바뀌면 여기만 고친다.
 파서는 예외로 죽지 않고, 자기가 읽은 값이 그 카드 안에 실제로 있는지 스스로 검증한다.
 """
+import json
 import html
 import re
 
@@ -254,3 +255,86 @@ def parse_flippa_closed(page: str) -> tuple[list[dict], list[str]]:
     if not out:
         warnings.append("Flippa: 카드를 하나도 못 읽었다 — 페이지 구조가 바뀌었을 수 있다")
     return out, warnings
+
+
+# ─── Empire Flippers ────────────────────────────────────────────────────────
+#
+# 플리파가 막힌 뒤 체결가 쪽을 메우려고 붙였다. 다만 여기가 공개하는 금액은
+# 중개사가 매긴 **게시가**이지 체결가가 아니다. 그래서 exit_price 에는 절대
+# 넣지 않는다 — asking_price 로 들어가고, 상태값(broker_status)이 "이 매물은
+# 팔렸다고 표시돼 있다" 는 사실을 따로 들고 있는다. 둘을 섞으면 이 사이트가
+# 내세우는 한 문장("부르는 값 말고 실제 체결가")이 거짓이 된다.
+# 목록이 몇 쪽인지. 늘어나면 파서가 경고를 띄운다 — 조용히 뒤쪽을 놓치는
+# 것이 제일 나쁘다.
+EF_PAGES = 15
+_EF_PAGE_LINK = re.compile(r'/marketplace/page/(\d+)/')
+_EF_CARD = re.compile(r'class="listing-number">\s*#(\d+)')
+_EF_STATUS = re.compile(r'class="listing-status">\s*([^<]+?)\s*<')
+_EF_NICHES = re.compile(r'class="niches">\s*([^<]+?)\s*<')
+
+
+def _ef_metric(chunk: str, name: str, pattern: str) -> str | None:
+    m = re.search(
+        rf'class="metric-item {name}">.*?class="value">\s*(?:<span[^>]*>\s*)?{pattern}',
+        chunk, re.S)
+    return m.group(1).strip() if m else None
+
+
+def _ef_money(text: str | None) -> int | None:
+    if not text:
+        return None
+    digits = re.sub(r"[^\d]", "", text)
+    return int(digits) if digits else None
+
+
+def parse_empireflippers(page: str) -> tuple[list[dict], list[str]]:
+    """마켓플레이스 목록 한 쪽을 읽는다. 카드마다 번호·상태·금액·수익이 있다."""
+    records: list[dict] = []
+    warnings: list[str] = []
+
+    pages = [int(n) for n in _EF_PAGE_LINK.findall(page)]
+    if pages and max(pages) > EF_PAGES:
+        warnings.append(
+            f"empireflippers: 목록이 {max(pages)}쪽으로 늘었다 "
+            f"(현재 {EF_PAGES}쪽까지만 수집 중) — parse.EF_PAGES 를 올릴 것")
+
+    marks = list(_EF_CARD.finditer(page))
+    if not marks:
+        warnings.append("empireflippers: 카드를 하나도 못 찾음 — 마크업이 바뀌었을 수 있음")
+        return records, warnings
+
+    for i, m in enumerate(marks):
+        listing_id = m.group(1)
+        chunk = page[m.end(): marks[i + 1].start() if i + 1 < len(marks) else len(page)]
+
+        status = (_EF_STATUS.search(chunk) or [None, None])[1]
+        niches = (_EF_NICHES.search(chunk) or [None, None])[1]
+        monetization = _ef_metric(chunk, "monetization", r"([^<]+?)\s*<")
+        price = _ef_money(_ef_metric(chunk, "price", r"\$?([\d,]+)"))
+        revenue = _ef_money(_ef_metric(chunk, "revenue", r"\$?([\d,]+)"))
+        profit = _ef_money(_ef_metric(chunk, "profit", r"\$?([\d,]+)"))
+
+        if price is None:
+            warnings.append(f"empireflippers #{listing_id}: 금액을 못 읽음")
+            continue
+
+        # "Amazon FBA, eCommerce" 처럼 여러 개가 오는데, 분류는 하나여야 한다
+        primary = (monetization or "").split(",")[0].strip() or None
+        label = monetization or "Online"
+        where = f" in {niches}" if niches else ""
+        records.append({
+            "external_key": listing_id,
+            "title": f"{label} business{where} (#{listing_id})",
+            "category": primary,
+            "url": f"https://empireflippers.com/listing/{listing_id}/",
+            "asking_price": price,          # 게시가. 체결가가 아니다.
+            "exit_price": None,
+            "revenue_amount": revenue,
+            "revenue_period": "ttm" if revenue else "unknown",
+            "broker_status": status,
+            "raw": json.dumps({"net_profit_ttm": profit, "niches": niches,
+                               "monetization": monetization, "status": status},
+                              ensure_ascii=False),
+        })
+
+    return records, warnings

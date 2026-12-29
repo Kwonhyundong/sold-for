@@ -95,6 +95,7 @@ MIGRATIONS = [
     ("listings", "delisted_on", "TEXT"),
     ("listings", "sold_confirmed", "INTEGER"),
     ("listings", "confirmed_at", "TEXT"),
+    ("listings", "broker_status", "TEXT"),   # 중개사가 붙인 상태 (For Sale / Pending Sold / …)
     ("claims", "currency", "TEXT"),
     ("claims", "scale", "TEXT"),
     ("claims", "corporate", "INTEGER DEFAULT 0"),
@@ -136,11 +137,13 @@ def upsert(conn: sqlite3.Connection, rec: dict) -> int:
                asking_price=COALESCE(?, asking_price),
                exit_price=COALESCE(?, exit_price),
                revenue_amount=?, revenue_period=?, sold_on=COALESCE(?, sold_on),
+               broker_status=COALESCE(?, broker_status),
                last_seen=?, raw=?
                WHERE id=?""",
             (rec["title"], rec.get("category"), rec.get("description"), rec.get("url"),
              rec.get("asking_price"), rec.get("exit_price"), rec.get("revenue_amount"),
              rec.get("revenue_period", "unknown"), rec.get("sold_on"),
+             rec.get("broker_status"),
              ts, rec.get("raw"), listing_id),
         )
     else:
@@ -148,14 +151,14 @@ def upsert(conn: sqlite3.Connection, rec: dict) -> int:
             """INSERT INTO listings
                (source, external_key, title, category, description, url,
                 asking_price, exit_price, revenue_amount, revenue_period, sold_on,
-                first_seen, last_seen, raw)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                broker_status, first_seen, last_seen, raw)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (rec["source"], rec["external_key"], rec["title"], rec.get("category"),
              rec.get("description"), rec.get("url"),
              rec.get("asking_price"), rec.get("exit_price"),
              rec.get("revenue_amount"),
              rec.get("revenue_period", "unknown"), rec.get("sold_on"),
-             ts, ts, rec.get("raw")),
+             rec.get("broker_status"), ts, ts, rec.get("raw")),
         )
         listing_id = cur.lastrowid
 

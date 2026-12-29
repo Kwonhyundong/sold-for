@@ -34,6 +34,17 @@ _MAP = {
     "digitalagency": "Agency",
     "agency": "Agency",
     "otherserviceandagency": "Agency",
+    # Empire Flippers 가 쓰는 '수익화 방식' 용어
+    "displayadvertising": "Content site",
+    "affiliate": "Content site",
+    "affiliatesales": "Content site",
+    "amazonassociates": "Content site",
+    "ecommerce": "Ecommerce store",
+    "dropshipping": "Ecommerce store",
+    "amazonfbm": "Amazon FBM",
+    "amazonmerch": "Amazon Merch",
+    "leadgeneration": "Lead generation",
+    "productizedservice": "Service business",
 }
 
 

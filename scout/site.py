@@ -67,10 +67,37 @@ def _rows(conn) -> list[dict]:
             "date": r["posted_at"],
         })
 
+    # 세 번째 등급: 중개사가 '팔렸다'고 표시한 매물의 게시가.
+    #
+    # 체결가가 아니다. 그래서 exit_price 쪽과 한 통에 담지 않고 kind 로
+    # 갈라 두며, 아래 _stats 는 이 행들을 빼고 계산한다. 머리글의 중간값이
+    # 체결가와 게시가를 섞은 숫자가 되면 이 사이트가 내세우는 한 문장이
+    # 거짓이 된다.
+    for r in conn.execute(
+        """SELECT title, category, asking_price, revenue_amount, url, broker_status
+           FROM listings
+           WHERE source='empireflippers' AND broker_status LIKE '%Sold%'
+                 AND asking_price IS NOT NULL
+           ORDER BY asking_price"""
+    ):
+        out.append({
+            "title": r["title"],
+            "price": r["asking_price"],
+            "currency": "USD",
+            "revenue": r["revenue_amount"],
+            "kind": "broker",
+            "category": r["category"],
+            "url": r["url"] or "https://empireflippers.com/marketplace/",
+            "internal": False,
+            "date": None,
+        })
+
     return sorted(out, key=lambda x: x["price"])
 
 
 def _stats(rows: list[dict]) -> dict:
+    # 중개사 게시가는 체결가가 아니므로 머리글 통계에서 뺀다
+    rows = [r for r in rows if r["kind"] != "broker"]
     usd = sorted(r["price"] for r in rows if r["currency"] == "USD")
     by_scale: dict[str, int] = {}
     for r in rows:
@@ -96,7 +123,8 @@ def _esc(s) -> str:
 # 2026-12-14 을 끝으로 클라우드플레어 챌린지 뒤로 들어갔고, 그 뒤로도
 # "매일 수집" 이라고 적혀 있었다. 그래서 이 문단은 runs 표에서 만든다 —
 # 수집이 멈추면 문장이 저절로 그렇게 바뀌고, 돌아오면 저절로 고쳐진다.
-_SOURCE_LABEL = {"flippa": "Flippa", "microns": "Microns"}
+_SOURCE_LABEL = {"flippa": "Flippa", "microns": "Microns",
+                 "empireflippers": "Empire Flippers"}
 
 
 def _provenance(conn) -> tuple[str, str]:
@@ -109,6 +137,21 @@ def _provenance(conn) -> tuple[str, str]:
            FROM runs GROUP BY source"""
     ):
         name = _SOURCE_LABEL.get(r["source"], r["source"])
+        if r["source"] == "empireflippers":
+            n_sold = conn.execute(
+                """SELECT COUNT(*) c FROM listings WHERE source='empireflippers'
+                   AND broker_status LIKE '%Sold%' AND asking_price IS NOT NULL"""
+            ).fetchone()["c"]
+            n_all = conn.execute(
+                "SELECT COUNT(*) c FROM listings WHERE source='empireflippers'"
+            ).fetchone()["c"]
+            bits.append(
+                f"<b>Empire Flippers</b> — {n_all} listings watched daily, "
+                f"{n_sold} of them marked sold by the broker. What this one "
+                f"publishes is the <i>list</i> price, not a disclosed closing "
+                f"price, so those rows are counted and labelled separately and "
+                f"are left out of the figures above")
+            continue
         priced = conn.execute(
             "SELECT COUNT(*) c FROM listings WHERE source=? AND exit_price IS NOT NULL",
             (r["source"],)).fetchone()["c"]
@@ -144,6 +187,10 @@ def _provenance(conn) -> tuple[str, str]:
     return para, last_price
 
 
+KIND_TAG = {"marketplace": "marketplace", "community": "community",
+            "broker": "broker list price"}
+
+
 def render(conn) -> str:
     rows = _rows(conn)
     st = _stats(rows)
@@ -171,6 +218,7 @@ def render(conn) -> str:
 
     body = "".join(
         f'<tr data-price="{r["price"]}" data-kind="{_esc(r["kind"])}" '
+        f'data-usd="{1 if r["currency"] == "USD" else 0}" '
         f'data-band="{band_of(r["price"])}">'
         f'<td class="p">{_esc(money(r["price"], r["currency"]))}</td>'
         f'<td class="t">' + (
@@ -179,7 +227,7 @@ def render(conn) -> str:
                  f'{_esc(r["title"])}</a>') + '</td>'
         f'<td class="r">{_esc(money(r["revenue"]) if r["revenue"] else "—")}</td>'
         f'<td class="k"><span class="tag {_esc(r["kind"])}">'
-        f'{"marketplace" if r["kind"] == "marketplace" else "community"}</span></td>'
+        f'{KIND_TAG[r["kind"]]}</span></td>'
         f'<td class="d">{_esc(r["date"] or "—")}</td>'
         f'</tr>'
         for r in rows)
@@ -278,6 +326,7 @@ TEMPLATE = """<!doctype html>
   td.t a:hover {{ color:var(--accent); border-color:var(--accent); }}
   .tag {{ font-size:12px; padding:2px 9px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }}
   .tag.marketplace {{ border-color:var(--accent); color:var(--accent); }}
+  .tag.broker {{ border-style:dashed; }}
   .browse {{ margin-top:38px; }}
   .browse h2 {{ font-size:13px; text-transform:uppercase; letter-spacing:.07em;
     color:var(--muted); margin:20px 0 10px; font-weight:600; }}
@@ -301,9 +350,12 @@ TEMPLATE = """<!doctype html>
 <div class="wrap">
   <h1>What software businesses actually sold for</h1>
   <p class="lede">From $1,000 weekend projects to $35M exits. Not asking prices &mdash;
-     prices someone actually paid.</p>
-  <p class="meta"><span id="count">{total}</span> deals &middot;
-     median {median} &middot; range {lo}&ndash;{hi}<br>
+     prices someone actually paid. Listings a broker has marked sold are kept
+     apart, under their own button, because a list price is not a closing
+     price.</p>
+  <p class="meta"><span id="count">{total}</span> <span id="noun">deals</span> &middot;
+     median <span id="median">{median}</span> &middot;
+     range <span id="range">{lo}&ndash;{hi}</span><br>
      <small>page built {updated} &middot; newest marketplace price added
      {last_price}</small></p>
 
@@ -317,9 +369,10 @@ TEMPLATE = """<!doctype html>
     <button data-band="large" aria-pressed="false">$1M+</button>
   </div>
   <div class="controls" data-group="kind">
-    <button data-filter="all" aria-pressed="true">All sources</button>
-    <button data-filter="marketplace" aria-pressed="false">Marketplace &amp; broker</button>
+    <button data-filter="closed" aria-pressed="true">Closed prices</button>
+    <button data-filter="marketplace" aria-pressed="false">Marketplace</button>
     <button data-filter="community" aria-pressed="false">Founder disclosures</button>
+    <button data-filter="broker" aria-pressed="false">Broker list price, sold</button>
   </div>
 
   <table>
@@ -350,23 +403,48 @@ TEMPLATE = """<!doctype html>
     enough that it could not be trusted unreviewed. Amounts are kept in the currency
     they were stated in; nothing is converted, because the rate on the day of an old
     deal is unknown. Every row links to its source.</p>
+    <p><b>The third kind of row.</b> Some brokers publish the price a business
+    was listed at and then mark the listing sold, without ever publishing what
+    it closed at. That is more than an asking price and less than a closing
+    price, so it is neither hidden nor mixed in: those rows sit behind their own
+    button, carry a dashed label, and are excluded from the deal count, median
+    and range above.</p>
     {provenance}
   </div>
 </div>
 <script>
-  const state = {{ band: 'all', kind: 'all' }};
+  const state = {{ band: 'all', kind: 'closed' }};
   const rows = [...document.querySelectorAll('#rows tr')];
   const count = document.getElementById('count');
 
   function apply() {{
     let shown = 0;
     for (const tr of rows) {{
-      const ok = (state.band === 'all' || tr.dataset.band === state.band)
-              && (state.kind === 'all' || tr.dataset.kind === state.kind);
+      // 'closed' 는 체결가만 — 중개사 게시가는 따로 눌러야 보인다
+      const kindOk = state.kind === 'closed'
+        ? tr.dataset.kind !== 'broker'
+        : tr.dataset.kind === state.kind;
+      const ok = (state.band === 'all' || tr.dataset.band === state.band) && kindOk;
       tr.style.display = ok ? '' : 'none';
       if (ok) shown++;
     }}
     if (count) count.textContent = shown;
+
+    const noun = document.getElementById('noun');
+    if (noun) noun.textContent =
+      state.kind === 'broker' ? 'sold listings, at the price they were listed at'
+                              : 'deals';
+
+    const usd = rows
+      .filter(tr => tr.style.display !== 'none' && tr.dataset.usd === '1')
+      .map(tr => Number(tr.dataset.price))
+      .sort((a, b) => a - b);
+    const money = n => '$' + n.toLocaleString('en-US');
+    const med = document.getElementById('median');
+    const rng = document.getElementById('range');
+    if (med) med.textContent = usd.length ? money(usd[Math.floor(usd.length / 2)]) : '—';
+    if (rng) rng.textContent = usd.length
+      ? money(usd[0]) + '\u2013' + money(usd[usd.length - 1]) : '—';
   }}
 
   for (const group of document.querySelectorAll('.controls')) {{
@@ -380,6 +458,11 @@ TEMPLATE = """<!doctype html>
       }});
     }}
   }}
+
+  // 처음 그려진 표에는 아무 행도 숨겨져 있지 않다. 기본값이 'closed' 가 된
+  // 뒤로는 한 번 돌려주지 않으면 중개사 게시가 행까지 다 보인 채로 머리글
+  // 숫자만 체결가 개수를 가리키는, 제일 나쁜 상태가 된다.
+  apply();
 </script>
 </body>
 </html>

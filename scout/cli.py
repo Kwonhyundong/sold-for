@@ -10,6 +10,7 @@
   python3 -m scout.cli report      # 저장된 데이터로 리포트
 """
 import sys
+import time
 
 from . import (analyze, calc_site, confirm, fetch, hn, parse, seo, site,
                speed_page, status_page, store)
@@ -29,7 +30,19 @@ SOURCES = {
         ["https://flippa.com/lps/closed-deals"],
         parse.parse_flippa_closed,
     ),
+    # 플리파가 막힌 뒤 중·대형 구간을 메우는 쪽. 여기가 공개하는 금액은
+    # 중개사 게시가라서 체결가와 섞지 않는다 (parse.parse_empireflippers 설명 참고).
+    "empireflippers": (
+        [f"https://empireflippers.com/marketplace/page/{n}/" if n > 1
+         else "https://empireflippers.com/marketplace/"
+         for n in range(1, parse.EF_PAGES + 1)],
+        parse.parse_empireflippers,
+    ),
 }
+
+# 한 수집원에서 여러 쪽을 연달아 받을 때 쪽 사이에 두는 간격(초).
+# 플리파는 같은 날 반복 요청으로 막혔다. 같은 일을 또 만들지 않는다.
+PAGE_PAUSE = 2.5
 
 
 def collect() -> None:
@@ -41,7 +54,9 @@ def collect() -> None:
         records: list[dict] = []
         n_warn = 0
         reached = 0                 # 실제로 응답을 받아온 URL 수
-        for url in urls:
+        for n, url in enumerate(urls):
+            if n and len(urls) > 2:
+                time.sleep(PAGE_PAUSE)
             print(f"[{name}] 수집 중 … {url}")
             try:
                 page = fetch.get(url)
