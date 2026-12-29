@@ -57,17 +57,17 @@ actually sold for is either unpublished or scattered across sources,
 so I built a collector that captures every listing daily and then
 reads each individual listing page to confirm whether it sold.
 
-207 closed deals with prices on record — 190 confirmed by reading the
+209 closed deals with prices on record — 192 confirmed by reading the
 marketplace listing page itself, 17 from founders' own public accounts.
-299 listings are tracked daily in total; the rest are still open.
+320 listings are tracked daily in total; the rest are still open.
 
-Checking daily for 37 days produced a figure no marketplace publishes:
-the median listing clears in 3 days, 86% of listings sell rather than
+Checking daily for 42 days produced a figure no marketplace publishes:
+the median listing clears in 3 days, 88% of listings sell rather than
 expire, and price barely moves the timeline — a $1,000 app and a
 $153,000 business take about the same time.
 
 What is live:
- · the closed-deal database, 207 deals with the price they closed at
+ · the closed-deal database, 209 deals with the price they closed at
  · a time-to-sale page built from daily snapshots
  · a valuation tool that answers "what is mine worth" using
    comparable closed deals, not a multiple formula
@@ -92,10 +92,10 @@ asking price reflects that. The finished part is the collection
 pipeline and the dataset it has accumulated.
 
 One thing you should know before you ask: Flippa supplied 178 of the
-190 marketplace prices, and on 14 December it put its entire site
+192 marketplace prices, and on 14 December it put its entire site
 behind a bot challenge. It has refused every request since, and I have
 not tried to get around it. The collector still runs every day — it
-tracks the 299 listings, confirms which ones sold, and keeps the
+tracks the 320 listings, confirms which ones sold, and keeps the
 time-to-sale figures current — but new closing prices now arrive only
 from Microns and from founder posts. The site says so on its front
 page, in a paragraph generated from the collection log rather than
@@ -104,7 +104,7 @@ written by hand, so it corrects itself either way.
 What that means for a buyer: the parser layer is one function per
 source, so pointing the collector at another sold-listing archive is
 the shape of work it was built for, not a rewrite. What cannot be
-recreated by starting over is the 37 days of daily snapshots already
+recreated by starting over is the 42 days of daily snapshots already
 in the database — that is the part being sold.
 
 ── Next step (사는 사람이 바로 뭘 할 수 있는지) ───────────────
